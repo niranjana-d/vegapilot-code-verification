@@ -1,0 +1,7 @@
+# STABILIZE control binding
+
+`vp_stabilized_control_binding_step` consumes a mode status, a validated manual setpoint, an estimated body-FRD-to-NED attitude, and measured body rates. It runs only in ready, armed STABILIZE mode. Configured manual-control limits are rechecked at the binding boundary, including sample freshness, roll/pitch, yaw rate, and normalized throttle.
+
+The binding captures current yaw on its first valid call, integrates manual yaw-rate input using caller-supplied `dt`, wraps the heading target, builds the desired attitude quaternion, and runs the attitude and rate controllers. The configured motor mixer produces bounded normalized motor demands; achieved mixer effort is fed back to the candidate rate controller for anti-windup tracking. Controller and yaw state commit only after the full chain succeeds. Call the explicit reset on a mode transition to clear yaw capture and controller history. Disarmed mode bypasses control and returns a disabled safe mixer command. Other armed modes and rejected/stale samples return without a valid motor command.
+
+The motor output is still only a portable normalized command. The caller must configure the mixer from verified vehicle geometry and pass commands through the authoritative actuator-output owner. This binding does not read receiver/estimator hardware, execute the scheduler, select modes, drive an ESC, or wire `app_main`. Regression source is registered but has not been compiled or run because the host toolchain is unavailable.

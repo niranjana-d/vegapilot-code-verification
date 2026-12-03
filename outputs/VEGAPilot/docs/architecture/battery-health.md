@@ -1,0 +1,9 @@
+# Battery health policy
+
+`firmware/health/battery_health` consumes timestamped battery samples and caller-supplied pack voltage configuration. It validates sample ordering, required fields, configured voltage bounds, optional current/capacity finiteness and nonnegative values, and optional driver-state enum values. Repeated read or data failures degrade the tracker and eventually mark it FAULT; `NOT_READY` does not count as a failure. Snapshot age is checked against the caller's monotonic time.
+
+The application must provide minimum/maximum valid voltage, critical and warning thresholds, separate recovery thresholds, required fields, freshness limit, and failure count. No battery chemistry, cell count, ADC scale, pack voltage, capacity, or low-voltage threshold is inferred by this module. Voltage classification applies hysteresis, while an explicit driver-reported LOW or CRITICAL state can make the classification more conservative.
+
+Only a fresh healthy sample is marked battery-valid. Stale, missing, degraded, or faulted data maps to `VP_FAILSAFE_BATTERY_UNKNOWN`; healthy voltage maps to valid, warning, or critical policy state. The binding updates arming readiness and the failsafe battery field from one snapshot. `vp_safety_cycle_run_with_battery_and_actions()` composes this binding with receiver evaluation, failsafe mode selection, mission-abort fulfillment, and actuator-safe handling. The failsafe arbiter remains responsible for mode selection and critical latching; this tracker does not read hardware.
+
+Host test source covers configuration ordering, valid thresholds, hysteresis, driver critical indication, malformed and out-of-order samples, stale data, repeated read failures, readiness/failsafe mapping, and cycle-level critical/stale behavior. No real battery sensor, ADC scaling, pack calibration, `app_main` binding, or target test is present.

@@ -1,0 +1,19 @@
+# Parameter registry
+
+Phase 20 adds a fixed-capacity registry for up to 64 typed parameters. Definitions provide stable nonzero IDs, unique static names, type, default, optional inclusive bounds, an optional bounded validator, persistence policy, safety-critical classification, and runtime-change policy. Supported types are IEEE-754 binary32, signed/unsigned 32-bit integer, and boolean. A safety-critical parameter cannot be declared safe to change while armed. The parameter definition table must outlive the registry.
+
+## Updates and validation
+
+Initialization validates the table and every default. A setter checks type-specific bounds and the optional validator before replacing the current value. On failure the previous valid value remains. Read-only values cannot be changed; disarmed-only values are rejected while armed; only explicitly safe, noncritical values may change while armed. Setters update RAM and mark persistent changes dirty; they never write storage.
+
+## Persistence contract
+
+Persistent definitions require a paired storage reader/writer. The backend reads and atomically commits one complete bounded snapshot. The versioned little-endian format stores stable IDs, types, values, schema version and CRC-32/ISO-HDLC integrity data; it does not depend on descriptor array order. The schema version must be incremented when persisted meaning or compatibility changes. The current storage format requires every persistent ID exactly once and rejects unknown, duplicate, missing, mistyped, out-of-range, version-mismatched or corrupt records.
+
+`vp_parameters_flush` is an explicit batch operation, requires disarmed state, and enforces a configured minimum interval. Backend writes must be wear-conscious and atomic. A failed or corrupt load keeps validated defaults in RAM, reports a storage fault, and leaves persistent state dirty for a deliberate repair flush. Status reports parameter validity for the existing pre-arm readiness input; callers must propagate it into `vp_flight_readiness_t.parameters_valid`.
+
+## Phase 162: parameter readiness binding
+
+`vp_parameter_readiness_bind()` reads the registry status and updates only `vp_flight_readiness_t.parameters_valid`, preserving all other caller-provided readiness fields. Readiness remains invalid until the required startup load is attempted, even if defaults are valid; `vp_parameters_status_t.load_attempted` exposes that state. Invalid registry values or a storage fault also block pre-arm through the existing flight-mode readiness policy. A status-query error leaves the readiness snapshot unchanged. The registered regression covers arming rejection before load, successful arming after valid defaults load, storage-read failure blocking arming with the parameter failure reason, unrelated-field preservation, and invalid binding input; it has not been compiled or run. The application must still call the binding when it refreshes its readiness snapshot.
+
+The optional MAVLink parameter-protocol component maps the registry to Common `PARAM_REQUEST_LIST`, `PARAM_REQUEST_READ`, `PARAM_SET`, and `PARAM_VALUE`. List downloads are paced one value per poll. It serializes the supported float32, int32, uint32, and bool values bytewise, invokes a required external write-authorization callback, and then applies the registry's ordinary validation and armed-state policy. A set response reports the current value even when the attempted change is rejected. MAVLink writes only dirty RAM state; an application must separately request a permitted batch flush. Phase 163 adds an ESP-IDF NVS blob adapter for the registry, but no default parameter values for vehicle-specific gains or limits and no automatic application wiring are supplied. Application owners must define parameters from verified requirements, choose safe defaults/bounds, bind storage, serialize access, and report faults. CRC detects accidental corruption; it does not authenticate storage contents.

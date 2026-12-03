@@ -1,0 +1,7 @@
+# Failsafe action binding
+
+`firmware/system/failsafe_action_binding` applies failsafe mode requests through `altitude_mode_runtime`, so leaving ALT_HOLD clears its captured reference and resets the associated cascade. A denied mode request leaves runtime state unchanged and returns the mode-readiness reasons. The emitted event carries mission-abort, arm-inhibit, actuator-disarm, and mode-command-blocking requests. A failsafe-requested transition is still applied when `block_mode_commands` is set; that flag blocks ordinary commands, not the safety transition itself. The external mode-command and arm-command helpers reject requests while commands are blocked or arm-inhibit/disarm is active, without changing runtime or output arguments.
+
+`vp_failsafe_apply_mission_abort_event()` fulfills `mission_abort_required` through the mission manager. It operates on a candidate copy and commits only when an active mission abort succeeds; if no mission is active it returns `VP_RESULT_NOT_READY` without changing the mission or output result. The caller supplies navigation and RTL/LAND readiness so the mission result can recommend a safe follow-up mode.
+
+This module does not inhibit a physical arming circuit or drive actuator outputs. `actuator_disarm_required` remains an event for the actuator-aware safety-cycle helper or application to fulfill; the runtime safety state remains armed until safe output is confirmed and the application updates mode state. Neither mission-abort event fulfillment nor actuator ownership is bound in `app_main`.

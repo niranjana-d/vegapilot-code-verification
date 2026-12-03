@@ -1,0 +1,11 @@
+# UBX NAV-PVT parser
+
+`vp_ubx_nav_pvt_parser_feed` consumes bytes after the UART layer has handled electrical polarity and framing. It validates UBX sync, the bounded packet length, and CK_A/CK_B before decoding only NAV-PVT (`class 0x01`, `id 0x07`, 92-byte payload). Other checksum-valid UBX packets within the parser's 92-byte payload bound are counted and ignored; longer packets are rejected to preserve fixed memory use.
+
+The parser maps geodetic degrees, MSL altitude in metres, NED velocity in metres/second, satellite count, and horizontal/vertical accuracy into `vp_gnss_sample_t`. It only marks altitude, velocity, and accuracy valid for a fix type that provides a 3D solution, and requires the receiver's `gnssFixOK` flag. Two-dimensional fixes expose position but not altitude. Dead-reckoning-only, time-only, no-fix, or `gnssFixOK`-clear frames expose fix/satellite status without fabricated position. A caller-supplied monotonic frame-acquisition timestamp is attached to the sample; GNSS iTOW is not treated as the system clock.
+
+This is a protocol parser, not a complete hardware driver. UART instance, baud, pin routing, polarity/inversion, framing, message rate, receiver configuration, and the exact installed Holybro M10 revision still require board evidence and application integration. No configuration writes are sent to the receiver.
+
+The field layout and units follow the [u-blox M10 SPG 5.20 interface description](https://content.u-blox.com/sites/default/files/documents/u-blox-M10-SPG-5.20_InterfaceDescription_UBXDOC-304424225-20128.pdf). Registered host regression source is `tests/unit/test_ubx_nav_pvt.c`; it has not been compiled or run in the current environment.
+
+`vp_ubx_nav_pvt_health_binding_feed` connects the byte parser to the existing generic sensor-health tracker. Only completed NAV-PVT samples refresh GNSS health; malformed frames count as failed reads, and partial or unrelated valid packets do not count as fresh sensor data. Required fields, freshness limit, and failure threshold remain caller configuration. The binding does not schedule reads, query a UART, or connect failsafe/EKF/application runtime. Phase 103 regression source checks valid-frame health update, checksum-failure degradation, and recovery; it remains uncompiled and unrun.
